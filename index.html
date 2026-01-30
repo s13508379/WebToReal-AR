@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D PNG Layer Animator</title>
+    <link rel="stylesheet" href="./css/styles.css">
+    <script src="config.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof CONFIG !== 'undefined') {
+                CONFIG.init();
+                setTimeout(() => {
+                    try {
+                        setGizmoMode('translate');
+                    } catch (e) {
+                        console.log('Gizmo mode will be set when gizmo is initialized');
+                    }
+                }, 100);
+                
+                console.log('Configuration loaded for index.html');
+                console.log('Editor URL:', CONFIG.SYSTEM.EDITOR_URL);
+                console.log('AR Experience URL:', CONFIG.SYSTEM.AR_EXPERIENCE_URL);
+            }
+        });
+    </script>
+</head>
+
+<body>
+    <div id="container">
+        <div id="controls-left">
+
+            <div id="image-title" >
+                <h3>3D PNG Layer Animator</h3>
+            </div>
+
+            <div class="control-group">
+                <label>Project Name:</label>
+                <input type="text" id="projectName" placeholder="Enter project name" value="project">
+            </div>
+
+            <div class="control-group">
+                <label>Website URL (for QR Code):</label>
+                <input type="url" id="websiteUrl" placeholder="https://your-website.com" value="">
+            </div>
+
+            <div class="control-group">
+                <label>Background Color:</label>
+                <input type="color" id="bgColor" value="#000000" onchange="updateBackgroundColor()">
+            </div>
+
+            <div class="control-group">
+                <label>Add PNG Image:</label>
+                <input type="file" id="imageFile" accept="image/png,image/jpg,image/jpeg" multiple>
+                <button onclick="addImageLayer()">Add Layer</button>
+            </div>
+
+            <div class="control-group">
+                <label>Add 3D Model (GLB/GLTF):</label>
+                <input type="file" id="gltfFile" accept=".gltf,.glb" multiple>
+                <button onclick="addGltfModel()">Add 3D Model</button>
+
+                <button onclick="resetCamera()">Reset Camera</button>
+            </div>
+
+            <div class="control-group">
+                <h4>Export/Import</h4>
+                <button onclick="exportAsModel()">Export Model.json</button>
+                <button onclick="exportAsAR()">Export AR.js</button>
+                <button onclick="loadProjectFromFile()" style="background: #2196F3; color: white;">📁 Load
+                    Project</button>
+            </div>
+
+            <input type="file" id="projectFileInput" accept=".json" style="display: none;"
+                onchange="handleProjectFileSelect(this)">
+
+            <div id="layersList">
+                <h4>Layers:</h4>
+                <div id="layers"></div>
+            </div>
+        </div>
+
+        <div id="controls-right">
+            <div id="image-title" >
+                <h3>Control Panel</h3>
+            </div>
+
+            <div class="collapsible-section">
+                <div class="section-header" onclick="toggleImageControls()">
+                    <h4>Location Controls</h4>
+                    <span class="chevron-icon" id="imageControlsChevron">▼</span>
+                </div>
+                <div class="section-content" id="imageControlsSection" style="display: block;">
+                    <div class="control-group" style="border-top: 1px solid #3a3a3a; padding-top: 16px;">
+                        <label>Position X:</label>
+                        <input type="number" id="xPos" min="-10" max="10" step="0.01" value="0"
+                            oninput="updatePosition()">
+
+                        <label>Position Y:</label>
+                        <input type="number" id="yPos" min="-10" max="10" step="0.01" value="0"
+                            oninput="updatePosition()">
+
+                        <label>Position Z (Depth):</label>
+                        <input type="number" id="zPos" min="-10" max="10" step="0.01" value="0"
+                            oninput="updatePosition()">
+                    </div>
+
+                    <div class="control-group">
+                        <label>Transparency:</label>
+                        <input type="number" id="alpha" min="0" max="1" step="0.1" value="1"
+                            oninput="updateTransparency()">
+
+                        <label>Scale:</label>
+                        <input type="number" id="scale" min="0.01" max="5" step="0.01" value="1"
+                            oninput="updateScale()">
+                    </div>
+
+                    <div class="control-group">
+                        <label>Rotation X:</label>
+                        <input type="number" id="rotX" min="-180" max="180" step="1" value="0"
+                            oninput="updateRotation()">
+
+                        <label>Rotation Y:</label>
+                        <input type="number" id="rotY" min="-180" max="180" step="1" value="0"
+                            oninput="updateRotation()">
+
+                        <label>Rotation Z:</label>
+                        <input type="number" id="rotZ" min="-180" max="180" step="1" value="0"
+                            oninput="updateRotation()">
+                    </div>
+                </div>
+            </div>
+
+            <div class="collapsible-section">
+                <div class="section-header" onclick="toggle3DAnimationSection()">
+                    <h4>3D Animation Preview</h4>
+                    <span class="chevron-icon" id="animation3DChevron">▼</span>
+                </div>
+                <div class="section-content" id="animation3DSection" style="display: none;">
+                    <div class="model-animation-controls" id="modelAnimationControls">
+                        <div class="control-group">
+                            <label>Available Animations:</label>
+                            <select id="modelAnimationSelect" onchange="selectModelAnimation()">
+                                <option value="-1">No animations available</option>
+                            </select>
+                        </div>
+
+                        <div class="control-group">
+                            <button onclick="playSelectedModelAnimation()" style="background: #4CAF50; color: white;">▶
+                                Play</button>
+                            <button onclick="pauseSelectedModelAnimation()" style="background: #FF9800; color: white;">⏸
+                                Pause</button>
+                            <button onclick="stopSelectedModelAnimation()" style="background: #f44336; color: white;">⏹
+                                Stop</button>
+                        </div>
+
+                        <div class="control-group">
+                            <label>Status:</label>
+                            <span id="animationStatus" style="font-weight: bold; color: #f44336;">Ready</span>
+                        </div>
+
+                        <div class="control-group">
+                            <label>Progress:</label>
+                            <div
+                                style="background: #333; border-radius: 4px; overflow: hidden; height: 8px; margin-top: 5px;">
+                                <div id="animationProgress"
+                                    style="background: #4CAF50; height: 100%; width: 0%; transition: width 0.1s;"></div>
+                            </div>
+                            <span id="progressText" style="font-size: 12px; color: #ccc;">0%</span>
+                        </div>
+
+                        <div class="control-group">
+                            <label>
+                                <input type="checkbox" id="loopModelAnimation" onchange="updateModelAnimationLoop()">
+                                Loop Animation
+                            </label>
+                        </div>
+
+                        <div class="control-group">
+                            <label>Animation Speed:</label>
+                            <input type="number" id="modelAnimationSpeed" min="0.1" max="5" step="0.1" value="1"
+                                oninput="updateModelAnimationSpeed()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="collapsible-section">
+                <div class="section-header" onclick="togglePropertiesSection()">
+                    <h4>Properties</h4>
+                    <span class="chevron-icon" id="propertiesChevron">▼</span>
+                </div>
+                <div class="section-content" id="propertiesSection" style="display: block;">
+                    <div class="properties-panel" id="propertiesPanel">
+                        <div class="properties-content" id="propertiesContent">
+                            <p>Select a track to edit properties</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="animationTimeline" style="display: flex;"> 
+            <div class="timeline-header">
+                <div class="timeline-title">
+                    <span class="timeline-icon">🎬</span>
+                    Timeline
+                </div>
+                <div class="timeline-header-controls">
+                    <button class="add-audio-btn" onclick="document.getElementById('timelineAudioFileInput').click()">
+                        + Add Audio Track
+                    </button>
+                    <input type="file" id="timelineAudioFileInput" style="display: none;" accept="audio/mp3,audio/wav,audio/ogg"
+                        multiple onchange="addAudioToTimeline(this.files)">
+                </div>
+            </div>
+
+            <div class="timeline-main">
+                <div class="track-list-panel">
+                    <div class="track-list-header">
+                        <h4>Layers</h4>
+                    </div>
+                    <div class="track-list" id="timelineTrackList">
+                    </div>
+                </div>
+
+                <div class="timeline-canvas-area">
+                    <div class="time-ruler" id="timeRuler">
+                        <canvas id="timeRulerCanvas" width="800" height="30"></canvas>
+                    </div>
+
+                    <div class="timeline-tracks" id="timelineTracks">
+                    </div>
+
+                    <div class="playhead" id="playhead"></div>
+                </div>
+            </div>
+
+            <div class="timeline-controls">
+                <div class="playback-controls">
+                    <button class="control-btn" id="prevFrameBtn" onclick="previousFrame()">⏮</button>
+                    <button class="control-btn" id="playPauseBtn" onclick="togglePlayback()">▶</button>
+                    <button class="control-btn" id="nextFrameBtn" onclick="nextFrame()">⏭</button>
+                    <button class="control-btn" id="stopBtn" onclick="stopPlayback()">⏹</button>
+                    <button class="control-btn" id="loopBtn" onclick="toggleTimelineLoop()"
+                        title="Toggle Loop">🔁</button>
+                </div>
+
+                <div class="time-display" id="timeDisplay">00:00.00</div>
+
+                <div class="zoom-controls">
+                    <label>Loop Duration:</label>
+                    <input type="number" id="timelineLoopDuration" min="1" max="10000" step="0.1" value="12"
+                        onchange="updateTimelineLoopDuration()">
+                    <span>sec</span>
+                </div>
+
+                <div class="page-controls">
+                    <button class="control-btn" id="prevPageBtn" onclick="timelineEditor.previousPage()"
+                        title="Previous Page">◀</button>
+                    <span class="page-info" id="pageInfo">Page 1/1</span>
+                    <button class="control-btn" id="nextPageBtn" onclick="timelineEditor.nextPage()"
+                        title="Next Page">▶</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        (function () {
+            const loaderSources = [
+                'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
+                'https://threejs.org/examples/js/loaders/GLTFLoader.js',
+                'https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js'
+            ];
+
+            let currentIndex = 0;
+
+            function tryLoadGLTFLoader() {
+                if (currentIndex >= loaderSources.length) {
+                    console.error('All GLTFLoader sources failed to load');
+                    return;
+                }
+
+                const script = document.createElement('script');
+                script.src = loaderSources[currentIndex];
+
+                script.onload = function () {
+                    console.log('GLTFLoader script loaded from:', loaderSources[currentIndex]);
+                    setTimeout(() => {
+                        if (typeof initGltfLoader === 'function') {
+                            initGltfLoader();
+                        }
+                    }, 100);
+                };
+
+                script.onerror = function () {
+                    console.warn('Failed to load GLTFLoader from:', loaderSources[currentIndex]);
+                    currentIndex++;
+                    tryLoadGLTFLoader();
+                };
+
+                document.head.appendChild(script);
+            }
+
+            tryLoadGLTFLoader();
+        })();
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.7.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <script src="./js/scriptControls.js"></script>
+    <script src="./js/audioControls.js"></script>
+    <script src="./js/gizmoControls.js"></script>
+    <script src="./js/animationControls.js"></script>
+    <script src="./js/animationTimelineEditor.js"></script>
+    <script src="./js/buttonControls.js"></script>
+    <script src="./js/generateHtmlControls.js"></script>
+    <script src="./js/gltfControls.js"></script>
+    <script src="./js/threeControls.js"></script>
+    <script src="./js/layerControls.js"></script>
+
+    <script>
+        function setGizmoMode(mode) {
+            if (transformGizmo) {
+                transformGizmo.setMode(mode);
+
+                const buttons = {
+                    translate: document.getElementById('gizmoTranslateBtn'),
+                    rotate: document.getElementById('gizmoRotateBtn'),
+                    scale: document.getElementById('gizmoScaleBtn')
+                };
+
+                Object.values(buttons).forEach(btn => {
+                    if (btn) btn.style.background = '#666';
+                });
+
+                if (buttons[mode]) {
+                    buttons[mode].style.background = '#4CAF50';
+                }
+
+                console.log('Transform Gizmo mode set to:', mode);
+            } else {
+                console.log('Transform Gizmo not yet initialized, mode will be set when ready');
+                
+                window.pendingGizmoMode = mode;
+            }
+        }
+
+        function setupObjectSelection() {
+            if (renderer && renderer.domElement) {
+                renderer.domElement.addEventListener('click', (event) => {
+                    if (event.button !== 0) return;
+                    if (transformGizmo && (transformGizmo.isDragging || event.ctrlKey || event.shiftKey)) {
+                        return;
+                    }
+
+                    const mouse = new THREE.Vector2();
+                    const rect = renderer.domElement.getBoundingClientRect();
+
+                    mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                    mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+                    const raycaster = new THREE.Raycaster();
+                    raycaster.setFromCamera(mouse, camera);
+
+                    if (transformGizmo && transformGizmo.gizmoGroup.visible) {
+                        const gizmoIntersects = raycaster.intersectObject(transformGizmo.gizmoGroup, true);
+                        if (gizmoIntersects.length > 0) {
+                            return;
+                        }
+                    }
+
+                    const objects = [];
+                    scene.traverse((child) => {
+                        if (child.isMesh && child.name !== 'TransformGizmo' && !child.parent.name.includes('TransformGizmo')) {
+                            objects.push(child);
+                        }
+                    });
+
+                    const intersects = raycaster.intersectObjects(objects);
+
+                    if (intersects.length > 0) {
+                        const selectedMesh = intersects[0].object;
+
+                        const selectedLayerData = imageLayers.find(layer => layer.mesh === selectedMesh);
+
+                        if (selectedLayerData) {
+                            selectLayer(selectedLayerData);
+                            console.log('Selected object:', selectedLayerData.name);
+                        }
+                    } else {
+                        // Clicked empty space - deselect
+                        selectedLayer = null;
+                        if (transformGizmo) {
+                            transformGizmo.selectObject(null);
+                        }
+                        document.querySelectorAll('.layer-item').forEach(item => {
+                            item.classList.remove('selected');
+                        });
+                    }
+                });
+            }
+        }
+
+      
+        window.addEventListener('load', () => {
+            setTimeout(setupObjectSelection, 500);
+        });
+
+
+        function toggleImageControls() {
+            const section = document.getElementById('imageControlsSection');
+            const chevron = document.getElementById('imageControlsChevron');
+
+            if (section.style.display === 'none') {
+                section.style.display = 'block';
+                chevron.textContent = '▼';
+            } else {
+                section.style.display = 'none';
+                chevron.textContent = '▶';
+            }
+        }
+
+        function togglePropertiesSection() {
+            const section = document.getElementById('propertiesSection');
+            const chevron = document.getElementById('propertiesChevron');
+
+            if (section.style.display === 'none') {
+                section.style.display = 'block';
+                chevron.textContent = '▼';
+            } else {
+                section.style.display = 'none';
+                chevron.textContent = '▶';
+            }
+        }
+
+        function toggle3DAnimationSection() {
+            const section = document.getElementById('animation3DSection');
+            const chevron = document.getElementById('animation3DChevron');
+
+            if (section.style.display === 'none') {
+                section.style.display = 'block';
+                chevron.textContent = '▼';
+            } else {
+                section.style.display = 'none';
+                chevron.textContent = '▶';
+            }
+        }
+
+        // Function to show 3D Animation section when GLTF layer is selected
+        function show3DAnimationSection() {
+            const section = document.getElementById('animation3DSection');
+            const chevron = document.getElementById('animation3DChevron');
+
+            if (section.style.display === 'none') {
+                section.style.display = 'block';
+                chevron.textContent = '▼';
+            }
+        }
+
+        // Function to hide 3D Animation section when no GLTF layer is selected
+        function hide3DAnimationSection() {
+            const section = document.getElementById('animation3DSection');
+            const chevron = document.getElementById('animation3DChevron');
+
+            section.style.display = 'none';
+            chevron.textContent = '▶';
+        }
+    </script>
+</body>
+
+</html>
